@@ -50,13 +50,6 @@ func run() error {
 	}
 
 	for _, elm := range schema.Elements {
-		p := fmt.Sprintf("./internal/datasources/%s.generated.go", elm.Name)
-		f, err := os.Create(p)
-		if err != nil {
-			return fmt.Errorf("failed to create file %s: %w", p, err)
-		}
-		defer f.Close()
-
 		funcMap := map[string]interface{}{
 			"title": title,
 			"escapeQuote": func(s string) string {
@@ -83,9 +76,31 @@ func run() error {
 			}
 		}
 
-		if err := t.Execute(f, elm); err != nil {
-			return fmt.Errorf("failed to execute template: %w", err)
+		p := fmt.Sprintf("./internal/datasources/%s.generated.go", elm.Name)
+		if err := writeDataSource(p, t, elm); err != nil {
+			return err
 		}
+	}
+
+	return nil
+}
+
+// writeDataSource renders one element's data source into p and closes it
+// before returning, so a failed write surfaces as an error rather than a
+// truncated generated file.
+func writeDataSource(p string, t *template.Template, elm Element) (err error) {
+	f, err := os.Create(p)
+	if err != nil {
+		return fmt.Errorf("failed to create file %s: %w", p, err)
+	}
+	defer func() {
+		if cerr := f.Close(); cerr != nil && err == nil {
+			err = fmt.Errorf("failed to close file %s: %w", p, cerr)
+		}
+	}()
+
+	if err := t.Execute(f, elm); err != nil {
+		return fmt.Errorf("failed to execute template: %w", err)
 	}
 
 	return nil
